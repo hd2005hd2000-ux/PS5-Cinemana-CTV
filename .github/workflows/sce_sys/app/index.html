@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Shabakaty Cinemana CTV</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0b0f;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #loader, #error-box {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0b0b0f;
+      z-index: 100;
+      text-align: center;
+      padding: 24px;
+    }
+    #error-box { display: none; }
+    .btn {
+      margin-top: 18px;
+      padding: 12px 28px;
+      font-size: 18px;
+      background: #e50914;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid rgba(255,255,255,0.2);
+      border-top-color: #e50914;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+      margin-bottom: 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    iframe {
+      width: 100vw;
+      height: 100vh;
+      border: none;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="loader">
+    <div class="spinner"></div>
+    <h2>جاري تشغيل Shabakaty Cinemana CTV...</h2>
+    <p style="opacity:0.7;">تأكد من اتصال الـ PS5 بشبكة إيرثلنك</p>
+  </div>
+
+  <div id="error-box">
+    <h2>تعذر الاتصال بخدمة سينمانا</h2>
+    <p style="opacity:0.8;">يرجى التأكد من اتصال الجهاز بشبكة Earthlink ثم المحاولة مرة أخرى.</p>
+    <button class="btn" onclick="launchCinemana()">إعادة المحاولة (X)</button>
+  </div>
+
+  <iframe id="ctv-frame" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>
+
+  <script>
+    const CTV_URL = "https://cinemana.shabakaty.cc/CTV";
+
+    const frame = document.getElementById("ctv-frame");
+    const loader = document.getElementById("loader");
+    const errorBox = document.getElementById("error-box");
+
+    let loadTimeout = null;
+
+    function launchCinemana(targetUrl = CTV_URL) {
+      errorBox.style.display = "none";
+      loader.style.display = "flex";
+      frame.src = targetUrl;
+
+      clearTimeout(loadTimeout);
+      loadTimeout = setTimeout(() => {
+        loader.style.display = "none";
+      }, 6000);
+    }
+
+    frame.addEventListener("load", () => {
+      clearTimeout(loadTimeout);
+      loader.style.display = "none";
+    });
+
+    window.addEventListener("offline", () => {
+      loader.style.display = "none";
+      errorBox.style.display = "flex";
+    });
+
+    const lastPressed = {};
+    const KEY_MAP = {
+      0:  { key: "Enter",       code: "Enter",       keyCode: 13 },
+      1:  { key: "Escape",      code: "Escape",      keyCode: 27 },
+      9:  { key: "ContextMenu", code: "ContextMenu", keyCode: 93 },
+      12: { key: "ArrowUp",     code: "ArrowUp",     keyCode: 38 },
+      13: { key: "ArrowDown",   code: "ArrowDown",   keyCode: 40 },
+      14: { key: "ArrowLeft",   code: "ArrowLeft",   keyCode: 37 },
+      15: { key: "ArrowRight",  code: "ArrowRight",  keyCode: 39 },
+    };
+
+    function dispatchKey(mapping) {
+      const evDown = new KeyboardEvent("keydown", {
+        key: mapping.key,
+        code: mapping.code,
+        keyCode: mapping.keyCode,
+        which: mapping.keyCode,
+        bubbles: true,
+        cancelable: true
+      });
+      document.dispatchEvent(evDown);
+      try {
+        frame.contentWindow.document.dispatchEvent(evDown);
+      } catch (_) {}
+    }
+
+    function pollGamepad() {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pad = pads[0];
+      if (pad) {
+        for (const [btnIdx, mapping] of Object.entries(KEY_MAP)) {
+          const btn = pad.buttons[btnIdx];
+          const pressed = btn && btn.pressed;
+          if (pressed && !lastPressed[btnIdx]) {
+            if (errorBox.style.display === "flex" && btnIdx === "0") {
+              launchCinemana();
+            } else {
+              dispatchKey(mapping);
+            }
+          }
+          lastPressed[btnIdx] = pressed;
+        }
+      }
+      requestAnimationFrame(pollGamepad);
+    }
+
+    launchCinemana();
+    requestAnimationFrame(pollGamepad);
+  </script>
+</body>
+</html>
