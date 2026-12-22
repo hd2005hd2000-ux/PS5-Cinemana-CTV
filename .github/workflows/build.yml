@@ -1,0 +1,30 @@
+name: Build PS5 Cinemana CTV Bundle
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare PS5 app directory structure
+        run: |
+          mkdir -p dist/PPSA99888/sce_sys
+          cp sce_sys/param.json dist/PPSA99888/sce_sys/param.json
+          cp app/index.html dist/PPSA99888/index.html
+
+      - name: Create ZIP archive
+        run: |
+          cd dist
+          zip -r ../PS5-Cinemana-CTV-PPSA99888.zip PPSA99888
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS5-Cinemana-CTV-PPSA99888
+          path: PS5-Cinemana-CTV-PPSA99888.zip
