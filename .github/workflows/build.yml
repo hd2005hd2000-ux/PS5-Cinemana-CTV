@@ -15,8 +15,8 @@ jobs:
       - name: Prepare PS5 app directory structure
         run: |
           mkdir -p dist/PPSA99888/sce_sys
-          cp sce_sys/param.json dist/PPSA99888/sce_sys/param.json
-          cp app/index.html dist/PPSA99888/index.html
+          cp .github/workflows/sce_sys/param.json dist/PPSA99888/sce_sys/param.json
+          cp .github/workflows/sce_sys/app/index.html dist/PPSA99888/index.html
 
       - name: Create ZIP archive
         run: |
