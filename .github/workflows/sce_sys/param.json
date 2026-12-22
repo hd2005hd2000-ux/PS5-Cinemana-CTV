@@ -1,0 +1,21 @@
+{
+  "applicationCategoryType": 0,
+  "applicationDrmType": "free",
+  "attribute": 0,
+  "attribute2": 0,
+  "attribute3": 0,
+  "contentId": "IV0000-PPSA99888_00-CINEMANACTVPS500",
+  "contentVersion": "01.000.000",
+  "localizedParameters": {
+    "defaultLanguage": "ar-AE",
+    "ar-AE": {
+      "titleName": "Shabakaty Cinemana"
+    },
+    "en-US": {
+      "titleName": "Shabakaty Cinemana"
+    }
+  },
+  "masterVersion": "01.00",
+  "titleId": "PPSA99888",
+  "versionFileUri": ""
+}
