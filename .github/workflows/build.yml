@@ -1,30 +1,125 @@
-name: Build PS5 Cinemana CTV Bundle
+name: Build Cinemana CTV (PPSA99888)
 
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional release tag, e.g. v1.0.0'
+        required: false
+        type: string
+        default: ''
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
-  package:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PACKAGE_NAME: PS5-Cinemana-CTV-PPSA99888.zip
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout project
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
-      - name: Prepare PS5 app directory structure
+      - name: Install system dependencies
         run: |
-          mkdir -p dist/PPSA99888/sce_sys
-          cp .github/workflows/sce_sys/param.json dist/PPSA99888/sce_sys/param.json
-          cp .github/workflows/sce_sys/app/index.html dist/PPSA99888/index.html
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            zip unzip curl wget git build-essential ca-certificates jq python3
 
-      - name: Create ZIP archive
+      # Optional: only for a verified prebuilt SDK, not Astra (an AI model).
+      # Define PS5_SDK_URL and PS5_SDK_SHA256 as repository Actions variables.
+      - name: Install optional prebuilt PS5 SDK
+        if: ${{ vars.PS5_SDK_URL != '' }}
+        env:
+          PS5_SDK_URL: ${{ vars.PS5_SDK_URL }}
+          PS5_SDK_SHA256: ${{ vars.PS5_SDK_SHA256 }}
         run: |
-          cd dist
-          zip -r ../PS5-Cinemana-CTV-PPSA99888.zip PPSA99888
+          set -euo pipefail
+          if [[ ! "$PS5_SDK_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Set PS5_SDK_SHA256 to a trusted SHA-256 digest."
+            exit 1
+          fi
+          SDK_DIR="$RUNNER_TEMP/ps5-sdk"
+          mkdir -p "$SDK_DIR"
+          curl --fail --location --retry 3 --proto '=https' \
+            --proto-redir '=https' \
+            --output "$RUNNER_TEMP/ps5-sdk.zip" "$PS5_SDK_URL"
+          printf '%s  %s\n' "$PS5_SDK_SHA256" "$RUNNER_TEMP/ps5-sdk.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/ps5-sdk.zip" -d "$SDK_DIR"
+          echo "PS5_SDK=$SDK_DIR" >> "$GITHUB_ENV"
+          if [[ -d "$SDK_DIR/bin" ]]; then
+            echo "$SDK_DIR/bin" >> "$GITHUB_PATH"
+          fi
 
-      - name: Upload artifact
+      - name: Build project (if a build script is provided)
+        run: |
+          set -euo pipefail
+          if [[ -f scripts/build.sh ]]; then
+            bash scripts/build.sh
+          else
+            echo "No project build script found; packaging existing web assets."
+          fi
+
+      - name: Validate project files
+        run: |
+          set -euo pipefail
+          test -s sce_sys/param.json || { echo "::error::Missing or empty sce_sys/param.json"; exit 1; }
+          test -s app/index.html || { echo "::error::Missing or empty app/index.html"; exit 1; }
+          jq -e 'type == "object"' sce_sys/param.json >/dev/null
+          TITLE_ID="$(jq -r '.titleId // empty' sce_sys/param.json)"
+          if [[ -n "$TITLE_ID" && "$TITLE_ID" != "PPSA99888" ]]; then
+            echo "::error::Unexpected titleId: $TITLE_ID"
+            exit 1
+          fi
+          if [[ -z "$TITLE_ID" ]]; then
+            echo "::warning::No titleId field found; verify metadata for your target."
+          fi
+
+      - name: Create and verify ZIP
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          rm -f "dist/$PACKAGE_NAME" "dist/$PACKAGE_NAME.sha256"
+          zip -r -9 "dist/$PACKAGE_NAME" sce_sys app \
+            -x '*/node_modules/*' '*/.git/*' '*/.env' '*/.env.*' '*/.DS_Store'
+          unzip -t "dist/$PACKAGE_NAME"
+          unzip -Z1 "dist/$PACKAGE_NAME" > "$RUNNER_TEMP/cinemana-zip-files.txt"
+          grep -Fxq 'sce_sys/param.json' "$RUNNER_TEMP/cinemana-zip-files.txt"
+          grep -Fxq 'app/index.html' "$RUNNER_TEMP/cinemana-zip-files.txt"
+          (
+            cd dist
+            sha256sum "$PACKAGE_NAME" > "$PACKAGE_NAME.sha256"
+          )
+
+      - name: Upload GitHub Artifact
         uses: actions/upload-artifact@v4
         with:
           name: PS5-Cinemana-CTV-PPSA99888
-          path: PS5-Cinemana-CTV-PPSA99888.zip
+          path: |
+            dist/${{ env.PACKAGE_NAME }}
+            dist/${{ env.PACKAGE_NAME }}.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          name: Cinemana CTV PPSA99888
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/${{ env.PACKAGE_NAME }}
+            dist/${{ env.PACKAGE_NAME }}.sha256
